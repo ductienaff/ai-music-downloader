@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: system-ui, sans-serif; width: 380px; margin: 12px; color: #1c1c22; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p { font-size: 12px; color: #555; margin: 4px 0 10px; }
+  button { padding: 7px 10px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-size: 13px; }
+  button.primary { background: #6c4cf1; color: #fff; border-color: #6c4cf1; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  #list { max-height: 300px; overflow: auto; border: 1px solid #e4e4ea; border-radius: 8px; padding: 6px; }
+  .item { display: flex; gap: 8px; align-items: flex-start; padding: 5px 4px; font-size: 12px; }
+  .item span { word-break: break-all; }
+  .badge { background: #efeaff; color: #5a3ee0; border-radius: 6px; padding: 1px 6px; font-size: 11px; white-space: nowrap; }
+  #status { font-size: 12px; margin-top: 8px; min-height: 16px; }
+</style>
+</head>
+<body>
+  <h1>AI Music Downloader</h1>
+  <p>Ưu tiên Suno workspace: mở workspace/library Suno của anh, bấm Quét để gom danh sách bài, tick chọn rồi mở từng bài để bấm Download chính thức theo quota gói của anh. Các site khác thì gửi sang webapp tải kèm lyric + cover. Extension không lấy cookie/token và không né quota tải của từng site.</p>
+  <div class="row">
+    <button id="scan" class="primary">Quét trang này</button>
+    <button id="all" disabled>Chọn tất cả</button>
+    <button id="none" disabled>Bỏ chọn</button>
+  </div>
+  <div id="list"><p>Chưa quét trang nào.</p></div>
+  <div class="row">
+    <button id="send" class="primary" disabled>Gửi sang webapp để tải</button>
+    <button id="copy" disabled>Copy link đã chọn</button>
+    <button id="openSuno" disabled>Mở bài Suno đã chọn để tải chính thức</button>
+  </div>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

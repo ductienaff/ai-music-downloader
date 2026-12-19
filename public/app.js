@@ -81,3 +81,10 @@ $('download').onclick = async () => {
     $('download').disabled = false;
   }
 };
+
+// Extension gửi link qua ?urls=... : điền sẵn và đọc luôn cho anh.
+const preset = new URLSearchParams(location.search).get('urls');
+if (preset) {
+  $('urls').value = preset;
+  $('resolve').click();
+}
