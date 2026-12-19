@@ -62,3 +62,33 @@ test('cover: detectImageType và APIC trong WAV', async () => {
   assert.ok(out.includes(Buffer.from('USLT')));
   assert.equal(out.readUInt32LE(4), out.length - 8);
 });
+
+test('AIMusicGen + Mureka + Suno unsupported + album links', async () => {
+  const { albumTrackUrls } = await import('../lib.mjs');
+  const a = parseTrack(`
+    <meta property="og:title" content="TAKE YOUR TIME — Dejan Dozic">
+    <meta property="og:image" content="https://cdn1.aimusicgen.ai/result/music-cover/tok/f41b4e3c-a3af-423c-87fe-0a62a14904d2.jpeg">
+    <script>{"audio_url":"https://cdn1.aimusicgen.ai/result/music/tok/f41b4e3c-a3af-423c-87fe-0a62a14904d2.mp3"}</script>`,
+    'https://aimusicgen.ai/share/f41b4e3c-a3af-423c-87fe-0a62a14904d2');
+  assert.equal(a.title, 'TAKE YOUR TIME');
+  assert.equal(a.artist, 'Dejan Dozic');
+  assert.equal(a.stream.codec, 'mp3');
+
+  const m = parseTrack(`
+    <meta property="og:title" content="No Crown Without Ash — Bellwrought - Jamey White | Created by Mureka">
+    <script>{"mp3_url":"cos-prod/song/audio/20261119/music_1_x.mp3"}</script>
+    <div>[Intro]</div><div>Line one of the song</div><div>[Verse 1]</div><div>Line two of the song</div><div>No lyrics</div>`,
+    'https://www.mureka.ai/song-detail/172904910422017');
+  assert.equal(m.artist, 'Jamey White');
+  assert.equal(m.stream.url, 'https://static-cos.mureka.ai/cos-prod/song/audio/20261119/music_1_x.mp3');
+  assert.match(m.lyrics, /Line one/);
+
+  const suno = parseTrack('<html></html>', 'https://suno.com/song/e319eea5-df94-49a0-82fd-3141d3cfd36b');
+  assert.equal(suno.rights, 'unsupported');
+  assert.match(suno.rightsNote, /Download chính thức/);
+
+  const links = albumTrackUrls(
+    '<a href="/share/aaaaaaaa-1111-4111-8111-111111111111">1</a><a href="/share/bbbbbbbb-2222-4222-8222-222222222222">2</a><a href="/share/aaaaaaaa-1111-4111-8111-111111111111">dup</a>',
+    'https://aimusicgen.ai/share/album/qbn7v2e697hkdns2');
+  assert.equal(links.length, 2);
+});

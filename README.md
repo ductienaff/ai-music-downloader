@@ -1,6 +1,6 @@
 # AI Music Downloader — Prototype Đợt A
 
-Prototype webapp cho 3 site Đợt A trong spec MVP: **OpenMusic, MusicGeneratorAI, MakeBestMusic**.
+Webapp tải nhạc AI từ link public: **OpenMusic, MusicGeneratorAI, MakeBestMusic, AIMusicGen (bài lẻ + album), Mureka**. Suno/Loudly được nhận diện nhưng báo unsupported kèm lý do (Suno chỉ tải qua nút Download chính thức theo quota; Loudly chưa lộ audio public). Live: https://ai-music-downloader.vercel.app
 Không cần cài dependency; cần Node.js >= 20 và `ffmpeg` nếu muốn convert MP3/WAV.
 
 ## Chạy

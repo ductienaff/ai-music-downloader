@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
 import { spawn } from 'node:child_process';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
-import { SITES, siteForUrl, parseTrack, sanitizeFilename, createZip, embedWavId3, detectImageType } from './lib.mjs';
+import { SITES, siteForUrl, parseTrack, albumTrackUrls, sanitizeFilename, createZip, embedWavId3, detectImageType } from './lib.mjs';
 
 const PORT = Number(process.env.PORT || 4173);
 const MAX_URLS = 20;
@@ -39,9 +39,28 @@ async function fetchAllowlisted(url, allowedHosts, { maxBytes = 3_000_000 } = {}
 export async function resolveUrl(input) {
   const url = new URL(input);
   const siteId = siteForUrl(url);
-  if (!siteId) throw Object.assign(new Error('Chỉ hỗ trợ OpenMusic, MusicGeneratorAI, MakeBestMusic ở Đợt A'), { code: 'unsupported' });
+  if (!siteId) throw Object.assign(new Error('Chỉ hỗ trợ OpenMusic, MusicGeneratorAI, MakeBestMusic, AIMusicGen, Mureka (link public); Suno/Loudly sẽ báo rõ lý do chưa tải được'), { code: 'unsupported' });
+  // Suno/Loudly: không fetch trang của họ, chỉ báo rõ lý do chưa hỗ trợ.
+  if (SITES[siteId].unsupportedNote) return parseTrack('', url.toString());
   const { buffer, finalUrl } = await fetchAllowlisted(url, SITES[siteId].pageHosts);
   return parseTrack(buffer.toString('utf8'), finalUrl);
+}
+
+export async function resolveUrls(input) {
+  const url = new URL(input);
+  const siteId = siteForUrl(url);
+  if (siteId === 'aimusicgen' && /^\/share\/album\//.test(url.pathname)) {
+    const { buffer, finalUrl } = await fetchAllowlisted(url, SITES[siteId].pageHosts);
+    const links = albumTrackUrls(buffer.toString('utf8'), finalUrl);
+    if (!links.length) throw Object.assign(new Error('Album không có bài public nào đọc được'), { code: 'unsupported' });
+    const tracks = [];
+    for (const link of links) {
+      try { tracks.push(await resolveUrl(link)); } catch { /* bỏ bài lỗi trong album */ }
+    }
+    if (!tracks.length) throw Object.assign(new Error('Không đọc được bài nào trong album'), { code: 'unsupported' });
+    return tracks;
+  }
+  return [await resolveUrl(input)];
 }
 
 function publicTrack(track) {
@@ -181,7 +200,7 @@ export async function handler(req, res) {
       const tracks = [];
       const errors = [];
       for (const input of urls) {
-        try { tracks.push(publicTrack(await resolveUrl(input))); }
+        try { for (const t of await resolveUrls(input)) tracks.push(publicTrack(t)); }
         catch (e) { errors.push({ input, code: e.code || 'network', message: e.message }); }
       }
       return sendJson(res, 200, { tracks, errors });

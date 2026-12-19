@@ -17,6 +17,32 @@ export const SITES = {
     audioHosts: new Set(['resource.makebestmusic.com', 'static.makebestmusic.com']),
     coverHosts: new Set(['resource.makebestmusic.com', 'static.makebestmusic.com']),
   },
+  aimusicgen: {
+    label: 'AIMusicGen',
+    pageHosts: new Set(['aimusicgen.ai', 'www.aimusicgen.ai']),
+    audioHosts: new Set(['cdn1.aimusicgen.ai']),
+    coverHosts: new Set(['cdn1.aimusicgen.ai', 'kie-musicfile.codingapi.ai']),
+  },
+  mureka: {
+    label: 'Mureka',
+    pageHosts: new Set(['mureka.ai', 'www.mureka.ai']),
+    audioHosts: new Set(['static-cos.mureka.ai']),
+    coverHosts: new Set(['static-cos.mureka.ai']),
+  },
+  suno: {
+    label: 'Suno',
+    pageHosts: new Set(['suno.com', 'www.suno.com']),
+    audioHosts: new Set(),
+    coverHosts: new Set(),
+    unsupportedNote: 'Suno chỉ cho tải qua nút Download chính thức trong tài khoản và theo quota của gói; webapp không tải thay để tránh vi phạm điều khoản. Anh mở bài trong Suno rồi bấm Download nhé.',
+  },
+  loudly: {
+    label: 'Loudly',
+    pageHosts: new Set(['loudly.com', 'www.loudly.com']),
+    audioHosts: new Set(),
+    coverHosts: new Set(),
+    unsupportedNote: 'Loudly chưa đọc được audio public từ trang chia sẻ (trang là ứng dụng web, không lộ link nhạc); em sẽ bổ sung khi có link mẫu kiểm chứng được.',
+  },
 };
 
 export function siteForUrl(url) {
@@ -66,6 +92,10 @@ export function audioCandidates(html, siteId, pageUrl) {
   const site = SITES[siteId];
   const raw = html.replace(/\\\//g, '/').replace(/\\u0026/g, '&amp;');
   const found = raw.match(/https?:\/\/[^\s"'<>\\]+?\.(?:mp3|m4a|wav|opus|ogg|flac)(?:\?[^\s"'<>\\]*)?/gi) || [];
+  // Mureka: "mp3_url":"cos-prod/song/audio/...mp3" (đường dẫn tương đối trên static-cos)
+  for (const m of raw.matchAll(/"mp3_url"\s*:\s*"(cos-prod\/[^"]+\.mp3)"/g)) {
+    found.push(`https://static-cos.mureka.ai/${m[1]}`);
+  }
   const ogAudio = meta(html, 'og:audio') || meta(html, 'og:audio:url') || meta(html, 'og:audio:secure_url');
   const all = [...(ogAudio ? [ogAudio] : []), ...found.map(decodeHtml)];
   const uuid = (pageUrl.pathname.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i) || [])[0]?.toLowerCase();
@@ -103,7 +133,7 @@ export function extractLyrics(html) {
   if (pres[0] && pres[0].split('\n').length >= 4) return pres[0];
 
   // 2) OpenMusic (Next.js RSC): "lyrics":"$43" trỏ tới text chunk "43:T<hex>,"
-  const ref = html.match(/\\?"lyrics\\?"\s*:\s*\\?"\$(\d+)\\?"/);
+  const ref = html.match(/\\?"lyrics\\?"\s*:\s*\\?"\$([0-9a-f]+)\\?"/i);
   if (ref) {
     const chunkAt = html.search(new RegExp(`(?:^|\\\\n|")${ref[1]}:T[0-9a-f]+,`));
     if (chunkAt >= 0) {
@@ -139,7 +169,7 @@ export function extractLyrics(html) {
   const lines = visible.split('\n').map((l) => decodeHtml(l)).filter(Boolean);
   const start = lines.findIndex((l) => /^\[(intro|verse|chorus|pre-chorus|bridge|outro|hook)/i.test(l));
   if (start >= 0) {
-    const stopAt = lines.findIndex((l, i) => i > start && /^(for you|makebestmusic|create professional music)/i.test(l));
+    const stopAt = lines.findIndex((l, i) => i > start && /^(for you|makebestmusic|create professional music|no lyrics|comments|related songs|more from)/i.test(l));
     const collected = lines.slice(start, stopAt > start ? stopAt : start + 300);
     const cleaned = cleanLyrics(collected.join('\n'));
     if (cleaned && cleaned.split('\n').length >= 4) return cleaned;
@@ -150,13 +180,21 @@ export function extractLyrics(html) {
 export function parseTrack(html, inputUrl) {
   const pageUrl = new URL(inputUrl);
   const siteId = siteForUrl(pageUrl);
-  if (!siteId) throw Object.assign(new Error('Site chưa được hỗ trợ ở Đợt A'), { code: 'unsupported' });
+  if (!siteId) throw Object.assign(new Error('Site chưa được hỗ trợ'), { code: 'unsupported' });
 
   let title = meta(html, 'og:title') || firstTagText(html, 'h1') || firstTagText(html, 'title') || 'Untitled';
   let artist = null;
-  title = title.replace(/\s*\|\s*(MakeBestMusic|OpenMusic|MusicGeneratorAI).*$/i, '').trim();
+  title = title.replace(/\s*\|\s*(MakeBestMusic|OpenMusic|MusicGeneratorAI|Created by Mureka|Aimusicgen).*$/i, '').trim();
   const by = title.match(/^(.+?)\s+by\s+(.+)$/i);
   if (by && siteId === 'makebestmusic') { title = by[1].trim(); artist = by[2].trim(); }
+  if (siteId === 'aimusicgen') {
+    const dash = title.match(/^(.+?)\s+—\s+(.+)$/);
+    if (dash) { title = dash[1].trim(); artist = dash[2].trim(); }
+  }
+  if (siteId === 'mureka') {
+    const dash = title.match(/^(.+)\s+-\s+([^-]+)$/);
+    if (dash) { title = dash[1].trim(); artist = dash[2].trim(); }
+  }
   if (/^Lyrics Into Song AI Music Details$/i.test(title)) {
     title = firstTagText(html, 'h1') || title;
   }
@@ -182,7 +220,7 @@ export function parseTrack(html, inputUrl) {
     rights: audioUrl ? 'public' : (expired ? 'expired' : 'unsupported'),
     rightsNote: audioUrl
       ? 'Link public; hãy chỉ tải nội dung anh có quyền sử dụng.'
-      : (expired ? 'Bài đã hết hạn hoặc bị gỡ audio.' : 'Không tìm thấy audio public trong trang; cần spike thêm.'),
+      : (expired ? 'Bài đã hết hạn hoặc bị gỡ audio.' : (SITES[siteId].unsupportedNote || 'Không tìm thấy audio public trong trang; cần spike thêm.')),
     stream: audioUrl ? {
       url: audioUrl,
       protocol: 'progressive',
@@ -190,6 +228,17 @@ export function parseTrack(html, inputUrl) {
       isLosslessSource: ext === 'wav' || ext === 'flac',
     } : null,
   };
+}
+
+export function albumTrackUrls(html, inputUrl) {
+  const pageUrl = new URL(inputUrl);
+  if (siteForUrl(pageUrl) !== 'aimusicgen' || !/^\/share\/album\//.test(pageUrl.pathname)) return [];
+  const urls = [];
+  for (const m of html.matchAll(/\/share\/([0-9a-f]{8}-[0-9a-f-]{27,})/gi)) {
+    const u = `https://aimusicgen.ai/share/${m[1].toLowerCase()}`;
+    if (!urls.includes(u)) urls.push(u);
+  }
+  return urls.slice(0, 20);
 }
 
 export function sanitizeFilename(name, fallback = 'track') {
