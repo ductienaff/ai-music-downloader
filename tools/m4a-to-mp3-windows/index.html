@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>M4A sang MP3</title>
+<style>body{font-family:Segoe UI,system-ui,sans-serif;margin:20px;color:#1c1c22}h1{font-size:20px}
+button{padding:8px 14px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer}
+.primary{background:#6c4cf1;color:#fff;border-color:#6c4cf1}.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap;align-items:center}
+#drop{border:2px dashed #bbb;border-radius:12px;padding:22px;text-align:center;color:#555}
+#log{background:#111;color:#ddd;border-radius:8px;padding:10px;height:220px;overflow:auto;font:12px Consolas,monospace;white-space:pre-wrap}
+progress{width:100%}</style></head>
+<body>
+<h1>Convert M4A sang MP3</h1>
+<p>Chọn thư mục/file nhạc. File lyric <b>.txt</b> hoặc <b>.lrc</b> cùng tên với file nhạc sẽ được gắn vào MP3 (JetAudio hiện lời; .lrc có mốc thời gian sẽ gắn lyric đồng bộ).</p>
+<div id="drop">Kéo thả thư mục hoặc file nhạc vào đây</div>
+<div class="row">
+  <button id="pickFolder">Chọn thư mục</button>
+  <button id="pickFiles">Chọn file</button>
+  <button id="pickOutput">Chọn thư mục đầu ra</button>
+  <label>Chất lượng <select id="bitrate"><option>320</option><option>256</option><option>192</option><option>128</option></select> kbps</label>
+  <label><input type="checkbox" id="overwrite"> Convert lại file đã có</label>
+  <button id="run" class="primary">Convert</button>
+</div>
+<p id="sel">Chưa chọn gì.</p>
+<progress id="bar" value="0" max="100"></progress>
+<div id="log"></div>
+<script>
+const { ipcRenderer, webUtils } = require('electron');
+let inputs = [], output = '';
+const $ = (id) => document.getElementById(id);
+function show() { $('sel').textContent = inputs.length ? `Đã chọn: ${inputs.join(' | ')}${output ? ' → ' + output : ''}` : 'Chưa chọn gì.'; }
+$('pickFolder').onclick = async () => { const r = await ipcRenderer.invoke('pick', 'folder'); if (r.length) { inputs = r; show(); } };
+$('pickFiles').onclick = async () => { const r = await ipcRenderer.invoke('pick', 'files'); if (r.length) { inputs = r; show(); } };
+$('pickOutput').onclick = async () => { const r = await ipcRenderer.invoke('pick', 'output'); if (r.length) { output = r[0]; show(); } };
+$('drop').ondragover = (e) => e.preventDefault();
+$('drop').ondrop = (e) => { e.preventDefault(); inputs = [...e.dataTransfer.files].map((f) => webUtils.getPathForFile(f)); show(); };
+ipcRenderer.on('log', (_e, m) => { $('log').textContent += m + '\n'; $('log').scrollTop = 1e9; });
+ipcRenderer.on('progress', (_e, p) => { $('bar').value = p.total ? p.done / p.total * 100 : 0; });
+$('run').onclick = async () => {
+  if (!inputs.length) return alert('Anh chọn thư mục hoặc file trước nhé.');
+  $('run').disabled = true;
+  await ipcRenderer.invoke('convert', { inputs, output, bitrate: Number($('bitrate').value), overwrite: $('overwrite').checked });
+  $('run').disabled = false;
+};
+</script>
+</body></html>

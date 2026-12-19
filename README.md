@@ -44,3 +44,10 @@ npm start
 - MP3/M4A: gắn bằng ffmpeg `attached_pic` (ID3 APIC với MP3), không re-encode audio khi giữ định dạng gốc.
 - WAV: ghi frame APIC (front cover) vào chunk ID3 cùng USLT lyric.
 - UI có checkbox bật/tắt gắn cover (mặc định bật) và badge có/chưa thấy cover.
+
+## Cập nhật 19/12/2026
+
+- **Extension Workspace Helper v0.3.0** (`extension/`): quét workspace/library đang mở trong phiên đăng nhập của user, tick chọn bài; Suno mở từng bài để bấm Download chính thức theo quota (không giải mã stream, không né quota, không đọc cookie/token), các site còn lại gửi sang webapp; hàng đợi Suno gom link qua nhiều workspace, chống trùng, nhớ tiến độ; tải lyric các bài đã chọn thành ZIP chứa `.txt` từng bài (tối đa 50 bài/đợt, bài không lộ lyric được liệt kê riêng).
+- **Convert M4A → MP3** (`/convert.html`, `POST /api/convert`): nhiều file, 128–320 kbps, giữ metadata + cover, tối đa 60 MB/file, không lưu file trên server. Chọn thêm file lyric `.txt`/`.lrc` cùng tên với file nhạc để gắn lyric vào MP3 (USLT; lyric có mốc thời gian gắn thêm SYLT đồng bộ) cho player như JetAudio hiện lời.
+- **Convert hàng loạt trên máy** (`tools/m4a-to-mp3-batch/`): Python + ffmpeg, kéo thả thư mục, giữ cấu trúc thư mục/metadata/cover, gắn lyric cùng tên, bỏ qua file đã convert.
+- **Windows app** (`tools/m4a-to-mp3-windows/`): Electron app đóng gói `.exe` kèm ffmpeg, kéo thả thư mục/file, convert song song, gắn lyric cùng tên. Xem README trong thư mục để build.

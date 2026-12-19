@@ -21,3 +21,19 @@ tải bằng nút Download chính thức.
 4. Các site khác (AIMusicGen, Mureka, MakeBestMusic, OpenMusic,
    MusicGeneratorAI): quét, tick bài rồi **Gửi sang webapp để tải** kèm
    lyric + cover art.
+
+## Bài Suno đã unlock download
+
+Bài đã từng tải chính thức (đã unlock) thì tải lại không tính thêm quota.
+Trong workspace/library, giữ Ctrl để chọn từng bài hoặc Shift để chọn một
+dải, chuột phải một bài đã chọn, chọn **Download All**, chọn MP3/WAV để
+Suno đóng gói ZIP. Nên làm theo đợt 50-100 bài và kiểm tra số file trong
+ZIP sau mỗi đợt. Hàng đợi của extension dùng để ghi lại đợt nào đã xong,
+tránh sót/trùng khi có nhiều workspace: quét từng workspace, thêm vào hàng
+đợi, tải Download All theo đợt rồi bấm **Đánh dấu đợt Download All tiếp
+theo đã xong** (chỉnh số bài của đợt ở ô bên cạnh). Bấm nhầm thì **Hoàn
+tác đợt vừa đánh dấu**; **Copy danh sách hàng đợi** để sao lưu tiến độ.
+
+Bản 0.2.1 sửa lỗi bản 0.2.0 thiếu quyền `storage` khiến hàng đợi không lưu
+được, và lưu luôn đợt vừa mở/vừa đánh dấu để đóng popup mở lại vẫn tiếp
+tục đúng chỗ cũ.

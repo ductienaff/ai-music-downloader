@@ -19,7 +19,7 @@
 </head>
 <body>
   <h1>AI Music Downloader</h1>
-  <p>Ưu tiên Suno workspace: mở workspace/library Suno của anh, bấm Quét để gom danh sách bài, tick chọn rồi mở từng bài để bấm Download chính thức theo quota gói của anh. Các site khác thì gửi sang webapp tải kèm lyric + cover. Extension không lấy cookie/token và không né quota tải của từng site.</p>
+  <p>Ưu tiên Suno workspace: mở workspace/library Suno của anh, bấm Quét để gom danh sách bài vào hàng đợi. Bài đã unlock thì anh chọn theo dải trong Suno rồi chuột phải → <b>Download All</b> theo đợt 50–100 bài, xong quay lại đây đánh dấu đợt đã xong. Bài chưa unlock mới cần mở từng bài để bấm Download chính thức theo quota. Các site khác thì gửi sang webapp tải kèm lyric + cover. Extension không lấy cookie/token và không né quota tải của từng site.</p>
   <div class="row">
     <button id="scan" class="primary">Quét trang này</button>
     <button id="all" disabled>Chọn tất cả</button>
@@ -30,6 +30,17 @@
     <button id="send" class="primary" disabled>Gửi sang webapp để tải</button>
     <button id="copy" disabled>Copy link đã chọn</button>
     <button id="openSuno" disabled>Mở bài Suno đã chọn để tải chính thức</button>
+    <button id="queueAdd" disabled>Thêm bài Suno đã chọn vào hàng đợi</button>
+    <button id="lyricZip" disabled>Tải lyric các bài đã chọn (ZIP .txt)</button>
+    <label style="font-size:12px">Đợt Download All:
+      <input id="batchSize" type="number" value="50" min="1" max="500" style="width:64px">
+      bài</label>
+    <button id="queueMarkBatch">Đánh dấu đợt Download All tiếp theo đã xong</button>
+    <button id="queueNext">Mở đợt 10 bài tiếp theo trong hàng đợi</button>
+    <button id="queueDone">Đánh dấu đợt vừa mở đã tải xong</button>
+    <button id="queueUndo">Hoàn tác đợt vừa đánh dấu</button>
+    <button id="queueExport">Copy danh sách hàng đợi (sao lưu)</button>
+    <p id="queueInfo"></p>
   </div>
   <div id="status"></div>
   <script src="popup.js"></script>

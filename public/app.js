@@ -37,6 +37,7 @@ $('resolve').onclick = async () => {
           <span class="badge">${t.lyrics ? 'có lyric' : 'chưa thấy lyric'}</span>
           <span class="badge">${t.coverUrl ? 'có cover' : 'chưa thấy cover'}</span></div>
           <div class="note">${esc(t.rightsNote)}</div>
+          ${!t.stream && /^https:\/\//.test(t.sourceUrl || '') ? `<div><a class="open-original" href="${esc(t.sourceUrl)}" target="_blank" rel="noopener noreferrer">Mở bài trên ${esc(t.siteLabel)} để bấm Download chính thức</a></div>` : ''}
           ${t.lyrics ? `<details><summary>Xem lyric</summary><pre>${esc(t.lyrics)}</pre></details>` : ''}
         </div>
       </div>`).join('') || '<p>Không đọc được bài nào.</p>';

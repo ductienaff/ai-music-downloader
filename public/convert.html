@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convert M4A sang MP3</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow"><a href="/">← AI Music Downloader</a></p>
+    <h1>Convert M4A sang MP3</h1>
+    <p class="sub">Chọn file M4A và file lyric .txt cùng tên (ví dụ bai-hat.m4a + bai-hat.txt), lyric sẽ được gắn vào thuộc tính MP3 để JetAudio hiện lời. File .txt có mốc thời gian kiểu [00:12.34] sẽ gắn thêm lyric đồng bộ. Chọn một hoặc nhiều file M4A (cũng nhận AAC, MP4, WAV, OGG, FLAC), tool convert sang MP3 và giữ metadata + cover art nếu file gốc có. File chỉ xử lý tạm rồi trả về máy anh, không lưu trên server. Tối đa 60 MB mỗi file.</p>
+  </header>
+  <section class="card">
+    <label for="files">File nhạc</label>
+    <input id="files" type="file" accept=".m4a,.aac,.mp4,.wav,.ogg,.flac,audio/*" multiple>
+    <label for="lyrics">File lyric .txt (cùng tên với file nhạc)</label>
+    <input id="lyrics" type="file" accept=".txt,.lrc,text/plain" multiple>
+    <div class="row">
+      <label>Chất lượng MP3
+        <select id="bitrate">
+          <option value="320" selected>320 kbps</option>
+          <option value="256">256 kbps</option>
+          <option value="192">192 kbps</option>
+          <option value="128">128 kbps</option>
+        </select>
+      </label>
+      <button id="convert" class="primary">Convert sang MP3</button>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="results"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+$('convert').onclick = async () => {
+  const files = [...$('files').files];
+  if (!files.length) return $('status').textContent = 'Anh chọn ít nhất một file nhé.';
+  $('convert').disabled = true;
+  $('results').innerHTML = '';
+  const lyricByName = new Map();
+  for (const lf of $('lyrics').files) {
+    lyricByName.set(lf.name.replace(/\.[^.]+$/, '').toLowerCase(), await lf.text());
+  }
+  let done = 0;
+  for (const file of files) {
+    $('status').textContent = `Em đang convert ${file.name} (${done + 1}/${files.length})…`;
+    try {
+      const form = new FormData();
+      form.append('audio', file, file.name);
+      const lyric = lyricByName.get(file.name.replace(/\.[^.]+$/, '').toLowerCase());
+      if (lyric) form.append('lyrics', lyric);
+      const res = await fetch(`/api/convert?bitrate=${$('bitrate').value}`, { method: 'POST', body: form });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Convert thất bại'); }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = file.name.replace(/\.[^.]+$/, '') + '.mp3';
+      a.textContent = `Tải ${a.download} (${(blob.size / 1048576).toFixed(1)} MB)${lyric ? ' · đã gắn lyric' : ''}`;
+      const div = document.createElement('div'); div.appendChild(a); $('results').appendChild(div);
+      a.click();
+      done++;
+    } catch (e) {
+      const div = document.createElement('div'); div.className = 'error';
+      div.textContent = `${file.name}: ${e.message}`; $('results').appendChild(div);
+    }
+  }
+  $('status').textContent = `Xong rồi anh: convert được ${done}/${files.length} file.`;
+  $('convert').disabled = false;
+};
+</script>
+</body>
+</html>

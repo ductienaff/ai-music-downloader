@@ -189,6 +189,64 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 
+function parseLrc(text) {
+  const lines = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    const m = raw.match(/^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)$/);
+    if (m) lines.push({ ms: (+m[1] * 60 + +m[2]) * 1000 + Math.round(parseFloat('0.' + (m[3] || '0')) * 1000), text: m[4].trim() });
+  }
+  return lines.length >= 2 ? lines : null;
+}
+function addSyltFrame(mp3, synced) {
+  if (!synced || mp3.toString('ascii', 0, 3) !== 'ID3') return mp3;
+  const tagSize = ((mp3[6] & 0x7f) << 21) | ((mp3[7] & 0x7f) << 14) | ((mp3[8] & 0x7f) << 7) | (mp3[9] & 0x7f);
+  const body = mp3.subarray(10, 10 + tagSize);
+  const audio = mp3.subarray(10 + tagSize);
+  const parts = [Buffer.from([1]), Buffer.from('vie', 'ascii'), Buffer.from([2, 1, 0xff, 0xfe, 0, 0])];
+  for (const line of synced) {
+    if (!line.text) continue;
+    const ts = Buffer.alloc(4); ts.writeUInt32BE(line.ms >>> 0);
+    parts.push(Buffer.from([0xff, 0xfe]), Buffer.from(line.text, 'utf16le'), Buffer.from([0, 0]), ts);
+  }
+  const payload = Buffer.concat(parts);
+  const head = Buffer.alloc(10);
+  head.write('SYLT', 0, 'ascii'); head.writeUInt32BE(payload.length, 4);
+  const newBody = Buffer.concat([body, head, payload]);
+  const tagHead = Buffer.alloc(10);
+  tagHead.write('ID3', 0, 'ascii'); tagHead[3] = 3;
+  tagHead[6] = (newBody.length >> 21) & 0x7f; tagHead[7] = (newBody.length >> 14) & 0x7f;
+  tagHead[8] = (newBody.length >> 7) & 0x7f; tagHead[9] = newBody.length & 0x7f;
+  return Buffer.concat([tagHead, newBody, audio]);
+}
+async function convertUploadToMp3(buffer, filename, bitrate, lyricsText = '') {
+  const synced = lyricsText ? parseLrc(lyricsText) : null;
+  const plainLyrics = synced ? synced.map((l) => l.text).join('\n') : lyricsText.trim();
+  const ext = (extname(filename || '').slice(1) || 'm4a').toLowerCase();
+  if (!['m4a', 'aac', 'mp4', 'wav', 'ogg', 'flac', 'mp3'].includes(ext)) {
+    throw Object.assign(new Error('Chỉ nhận file M4A/AAC/MP4/WAV/OGG/FLAC/MP3'), { code: 'unsupported' });
+  }
+  const dir = await mkdtemp(join(tmpdir(), 'm4a-mp3-'));
+  const input = join(dir, `input.${ext}`);
+  const output = join(dir, 'output.mp3');
+  try {
+    await writeFile(input, buffer);
+    const args = ['-y', '-i', input, '-map', '0:a:0', '-map', '0:v?', '-c:v', 'copy',
+      '-disposition:v:0', 'attached_pic', '-map_metadata', '0'];
+    if (plainLyrics) args.push('-metadata', `lyrics=${plainLyrics}`);
+    args.push('-codec:a', 'libmp3lame', '-b:a', `${bitrate}k`, '-id3v2_version', '3', output);
+    await new Promise((resolve, reject) => {
+      const child = spawn(process.env.FFMPEG_PATH || ffmpegInstaller.path || 'ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      let err = '';
+      child.stderr.on('data', (d) => { err += d; });
+      child.on('error', reject);
+      child.on('close', (code) => code === 0 ? resolve() : reject(new Error('File không convert được, anh kiểm tra lại file gốc nhé.')));
+    });
+    return addSyltFrame(await readFile(output), synced);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 
 export async function handler(req, res) {
@@ -217,6 +275,55 @@ export async function handler(req, res) {
         'content-disposition': 'attachment; filename="ai-music.zip"',
       });
       return res.end(zip);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/convert') {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > MAX_FILE_BYTES) return sendJson(res, 413, { error: 'File vượt 60 MB' });
+        chunks.push(chunk);
+      }
+      if (!size) return sendJson(res, 400, { error: 'Chưa có file nào' });
+      const bitrate = [128, 192, 256, 320].includes(Number(url.searchParams.get('bitrate')))
+        ? Number(url.searchParams.get('bitrate')) : 320;
+      let filename = 'audio.m4a';
+      try { filename = decodeURIComponent(req.headers['x-filename'] || filename); } catch { /* giữ mặc định */ }
+      let audioBuffer = Buffer.concat(chunks);
+      let lyricsText = '';
+      const ctype = req.headers['content-type'] || '';
+      const boundary = ctype.match(/boundary=(.+)$/)?.[1];
+      if (ctype.startsWith('multipart/form-data') && boundary) {
+        const sep = Buffer.from(`--${boundary}`);
+        const raw = audioBuffer;
+        let pos = 0;
+        while (true) {
+          const start = raw.indexOf(sep, pos);
+          if (start < 0) break;
+          const headEnd = raw.indexOf('\r\n\r\n', start);
+          if (headEnd < 0) break;
+          const head = raw.toString('utf8', start, headEnd);
+          const next = raw.indexOf(sep, headEnd + 4);
+          if (next < 0) break;
+          const data = raw.subarray(headEnd + 4, next - 2);
+          if (/name="audio"/.test(head)) {
+            audioBuffer = Buffer.from(data);
+            const fn = head.match(/filename="([^"]*)"/)?.[1];
+            if (fn) filename = fn;
+          } else if (/name="lyrics"/.test(head)) {
+            lyricsText = data.toString('utf8').slice(0, 200_000);
+          }
+          pos = next;
+        }
+      }
+      const mp3 = await convertUploadToMp3(audioBuffer, filename, bitrate, lyricsText);
+      const outName = `${sanitizeFilename(filename.replace(/\.[^.]+$/, '')) || 'audio'}.mp3`;
+      res.writeHead(200, {
+        'content-type': 'audio/mpeg',
+        'content-length': mp3.length,
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(outName)}`,
+      });
+      return res.end(mp3);
     }
     if (req.method === 'GET') {
       const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);

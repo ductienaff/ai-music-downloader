@@ -1,0 +1,12 @@
+{
+  "name": "m4a-to-mp3",
+  "version": "1.0.0",
+  "description": "Convert M4A sang MP3 hang loat, gan lyric txt cung ten",
+  "main": "main.js",
+  "author": "Anh Tien",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "@electron/packager": "^18.0.0"
+  }
+}

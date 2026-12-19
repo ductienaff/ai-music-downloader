@@ -1,9 +1,13 @@
 {
   "manifest_version": 3,
   "name": "AI Music Downloader — Workspace Helper",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Quét trang workspace/library đang mở, gom link bài hát để gửi sang webapp tải kèm lyric và cover art. Không lấy cookie/token, không né quota.",
-  "permissions": ["activeTab", "scripting", "downloads", "storage"],
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
   "host_permissions": [
     "https://aimusicgen.ai/*",
     "https://www.aimusicgen.ai/*",
@@ -20,5 +24,8 @@
     "https://loudly.com/*",
     "https://www.loudly.com/*"
   ],
-  "action": { "default_popup": "popup.html", "default_title": "AI Music Downloader" }
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AI Music Downloader"
+  }
 }
