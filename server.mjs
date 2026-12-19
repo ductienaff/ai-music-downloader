@@ -1,0 +1,221 @@
+import { createServer } from 'node:http';
+import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, extname } from 'node:path';
+import { spawn } from 'node:child_process';
+import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
+import { SITES, siteForUrl, parseTrack, sanitizeFilename, createZip, embedWavId3, detectImageType } from './lib.mjs';
+
+const PORT = Number(process.env.PORT || 4173);
+const MAX_URLS = 20;
+const MAX_FILE_BYTES = 60 * 1024 * 1024;
+const UA = 'Mozilla/5.0 (compatible; AiMusicDownloaderPrototype/0.1)';
+
+async function fetchAllowlisted(url, allowedHosts, { maxBytes = 3_000_000 } = {}) {
+  let current = new URL(url);
+  for (let hop = 0; hop < 6; hop++) {
+    if (current.protocol !== 'https:' || !allowedHosts.has(current.hostname.toLowerCase())) {
+      throw Object.assign(new Error(`Host không nằm trong allowlist: ${current.hostname}`), { code: 'unsupported' });
+    }
+    const res = await fetch(current, {
+      redirect: 'manual',
+      headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,audio/*,*/*;q=0.8' },
+      signal: AbortSignal.timeout(25_000),
+    });
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get('location');
+      if (!loc) throw new Error('Redirect thiếu Location');
+      current = new URL(loc, current);
+      continue;
+    }
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} khi đọc ${current.hostname}`), { code: res.status === 404 ? 'expired' : 'network' });
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error('File vượt giới hạn prototype');
+    return { buffer: buf, finalUrl: current.toString(), contentType: res.headers.get('content-type') || '' };
+  }
+  throw new Error('Quá nhiều redirect');
+}
+
+export async function resolveUrl(input) {
+  const url = new URL(input);
+  const siteId = siteForUrl(url);
+  if (!siteId) throw Object.assign(new Error('Chỉ hỗ trợ OpenMusic, MusicGeneratorAI, MakeBestMusic ở Đợt A'), { code: 'unsupported' });
+  const { buffer, finalUrl } = await fetchAllowlisted(url, SITES[siteId].pageHosts);
+  return parseTrack(buffer.toString('utf8'), finalUrl);
+}
+
+function publicTrack(track) {
+  const { stream, ...rest } = track;
+  return { ...rest, stream: stream ? { protocol: stream.protocol, codec: stream.codec, isLosslessSource: stream.isLosslessSource } : null };
+}
+
+async function convertAudio(buffer, fromExt, format, track, includeLyrics = true, cover = null) {
+  const targetExt = format === 'original' ? (fromExt || 'mp3') : format;
+  const lyrics = includeLyrics ? track.lyrics : null;
+  // Không đổi định dạng và không có lyric để gắn thì giữ nguyên file gốc.
+  if ((format === 'original' || format === fromExt) && !lyrics && !cover) return { data: buffer, ext: targetExt };
+  const dir = await mkdtemp(join(tmpdir(), 'ai-music-'));
+  const input = join(dir, `input.${fromExt || 'mp3'}`);
+  const output = join(dir, `output.${targetExt}`);
+  try {
+    await writeFile(input, buffer);
+    // MP3/M4A gắn cover bằng attached_pic; WAV gắn APIC thủ công ở dưới.
+    const embedCoverInFfmpeg = cover && (targetExt === 'mp3' || targetExt === 'm4a');
+    let coverPath = null;
+    if (embedCoverInFfmpeg) {
+      coverPath = join(dir, `cover.${cover.ext}`);
+      await writeFile(coverPath, cover.data);
+    }
+    const args = ['-y', '-i', input];
+    if (coverPath) args.push('-i', coverPath, '-map', '0:a', '-map', '1:v', '-c:v', 'copy',
+      '-disposition:v:0', 'attached_pic',
+      '-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)');
+    else args.push('-vn');
+    args.push('-metadata', `title=${track.title}`);
+    if (track.artist) args.push('-metadata', `artist=${track.artist}`);
+    // MP3: ffmpeg ghi thành ID3 USLT; M4A: ©lyr; WAV: ID3v2 trong file WAV.
+    if (lyrics) args.push('-metadata', `lyrics=${lyrics}`);
+    // WAV: ffmpeg không map lyrics sang INFO, nên ghi lyric vào comment nữa.
+    args.push('-metadata', `comment=${targetExt === 'wav' && lyrics ? `${lyrics}\n\nSource: ${track.sourceUrl}` : `Source: ${track.sourceUrl}`}`);
+    if (targetExt === 'mp3' || targetExt === 'wav') args.push('-write_id3v2', '1');
+    if (format === 'original' || format === fromExt) {
+      args.push('-codec:a', 'copy'); // gắn lyric không re-encode, giữ nguyên chất lượng
+    } else if (targetExt === 'mp3') {
+      args.push('-codec:a', 'libmp3lame', '-q:a', '2');
+    } else if (targetExt === 'wav') {
+      args.push('-codec:a', 'pcm_s16le');
+    }
+    args.push(output);
+    await new Promise((resolve, reject) => {
+      const child = spawn(process.env.FFMPEG_PATH || ffmpegInstaller.path || 'ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      let err = '';
+      child.stderr.on('data', (d) => { err += d; });
+      child.on('error', reject);
+      child.on('close', (code) => code === 0 ? resolve() : reject(new Error(`ffmpeg lỗi: ${err.slice(-300)}`)));
+    });
+    let data = await readFile(output);
+    if (targetExt === 'wav' && (lyrics || cover)) {
+      data = embedWavId3(data, { title: track.title, artist: track.artist, lyrics, cover });
+    }
+    return { data, ext: targetExt };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function buildZip(items, format, includeLyrics = true, includeCover = true) {
+  const files = [];
+  const errors = [];
+  const used = new Map();
+  for (const item of items.slice(0, MAX_URLS)) {
+    try {
+      // Server tự resolve lại từ sourceUrl; không tin URL media do client gửi.
+      const track = await resolveUrl(item.sourceUrl);
+      if (!track.stream) throw Object.assign(new Error(track.rightsNote), { code: track.rights });
+      const { buffer } = await fetchAllowlisted(track.stream.url, SITES[track.site].audioHosts, { maxBytes: MAX_FILE_BYTES });
+      let cover = null;
+      if (includeCover && track.coverUrl) {
+        try {
+          const got = await fetchAllowlisted(track.coverUrl, SITES[track.site].coverHosts, { maxBytes: 5 * 1024 * 1024 });
+          const type = detectImageType(got.buffer);
+          if (type) cover = { data: got.buffer, ...type };
+        } catch { cover = null; /* cover lỗi không chặn tải nhạc */ }
+      }
+      let converted;
+      try {
+        converted = await convertAudio(buffer, track.stream.codec, format, track, includeLyrics, cover);
+      } catch {
+        // Gắn lyric/convert lỗi thì vẫn trả file gốc + lyric .txt kèm theo.
+        converted = { data: buffer, ext: track.stream.codec || 'mp3' };
+      }
+      let base = sanitizeFilename(item.filename || track.title);
+      const count = (used.get(base.toLowerCase()) || 0) + 1;
+      used.set(base.toLowerCase(), count);
+      if (count > 1) base = `${base} (${count})`;
+      files.push({ name: `${base}.${converted.ext}`, data: converted.data });
+      if (includeLyrics && track.lyrics) {
+        const header = `${track.title}${track.artist ? ` — ${track.artist}` : ''}\nSource: ${track.sourceUrl}\n\n`;
+        files.push({ name: `${base}.txt`, data: Buffer.from(header + track.lyrics + '\n', 'utf8') });
+      }
+    } catch (e) {
+      errors.push({ sourceUrl: item.sourceUrl, code: e.code || 'network', message: e.message });
+    }
+  }
+  if (!files.length) {
+    throw Object.assign(new Error(errors[0]?.message || 'Không tải được bài nào'), { errors });
+  }
+  if (errors.length) {
+    files.push({
+      name: '_loi-tai.txt',
+      data: Buffer.from(errors.map((e) => `${e.sourceUrl}\n${e.code}: ${e.message}`).join('\n\n'), 'utf8'),
+    });
+  }
+  return createZip(files);
+}
+
+function sendJson(res, status, body) {
+  const data = Buffer.from(JSON.stringify(body));
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': data.length });
+  res.end(data);
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 1_000_000) throw new Error('Body quá lớn');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+
+export async function handler(req, res) {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    if (req.method === 'POST' && url.pathname === '/api/resolve') {
+      const body = await readJson(req);
+      const urls = Array.isArray(body.urls) ? body.urls.slice(0, MAX_URLS) : [];
+      const tracks = [];
+      const errors = [];
+      for (const input of urls) {
+        try { tracks.push(publicTrack(await resolveUrl(input))); }
+        catch (e) { errors.push({ input, code: e.code || 'network', message: e.message }); }
+      }
+      return sendJson(res, 200, { tracks, errors });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/download') {
+      const body = await readJson(req);
+      const format = ['original', 'mp3', 'wav'].includes(body.format) ? body.format : 'original';
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (!items.length) return sendJson(res, 400, { error: 'Chưa chọn bài nào' });
+      const zip = await buildZip(items, format, body.includeLyrics !== false, body.includeCover !== false);
+      res.writeHead(200, {
+        'content-type': 'application/zip',
+        'content-length': zip.length,
+        'content-disposition': 'attachment; filename="ai-music.zip"',
+      });
+      return res.end(zip);
+    }
+    if (req.method === 'GET') {
+      const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      if (!/^[a-z0-9._-]+$/i.test(name)) return sendJson(res, 404, { error: 'Not found' });
+      const file = await readFile(new URL(`./public/${name}`, import.meta.url));
+      res.writeHead(200, { 'content-type': MIME[extname(name)] || 'application/octet-stream' });
+      return res.end(file);
+    }
+    return sendJson(res, 405, { error: 'Method not allowed' });
+  } catch (e) {
+    return sendJson(res, 500, { error: e.message, errors: e.errors || undefined });
+  }
+}
+
+export default handler;
+
+const server = createServer(handler);
+
+if (process.argv[1] === new URL(import.meta.url).pathname) {
+  server.listen(PORT, () => console.log(`Prototype: http://localhost:${PORT}`));
+}

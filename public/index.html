@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Music Downloader — Prototype Đợt A</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Prototype Đợt A</p>
+    <h1>Tải nhạc AI từ link public</h1>
+    <p class="sub">Hỗ trợ OpenMusic, MusicGeneratorAI và MakeBestMusic. Dán mỗi link một dòng, chọn bài, rồi tải ZIP.</p>
+  </header>
+
+  <section class="card">
+    <label for="urls">Link bài hát public</label>
+    <textarea id="urls" rows="5" placeholder="https://makebestmusic.com/app/shared-music/..."></textarea>
+    <div class="row">
+      <button id="resolve" class="primary">Đọc danh sách bài</button>
+      <button id="sample" type="button">Điền link mẫu của anh Tiến</button>
+    </div>
+    <p class="note">Chỉ tải nội dung anh có quyền sử dụng. Tool không nhận cookie/token và không lưu file trên server.</p>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section id="result" class="card" hidden>
+    <div class="row spread">
+      <h2 id="resultTitle">Danh sách bài</h2>
+      <label>Định dạng
+        <select id="format">
+          <option value="original">Gốc</option>
+          <option value="mp3">MP3</option>
+          <option value="wav">WAV (converted nếu nguồn nén)</option>
+        </select>
+      </label>
+    </div>
+    <div id="tracks"></div>
+    <div id="errors"></div>
+    <label class="row"><input type="checkbox" id="includeLyrics" checked> Gắn lyric vào file MP3/WAV và kèm file .txt</label>
+    <label class="row"><input type="checkbox" id="includeCover" checked> Gắn cover art vào file MP3/WAV</label>
+    <button id="download" class="primary">Tải các bài đã chọn (ZIP)</button>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"engines":{"node":">=20"},"name":"ai-music-downloader-prototype","private":true,"scripts":{"start":"node server.mjs","test":"node --test"},"type":"module","version":"0.1.0","dependencies":{"@ffmpeg-installer/ffmpeg":"^1.1.0"}}
