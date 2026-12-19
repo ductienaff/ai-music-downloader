@@ -51,7 +51,7 @@ $('resolve').onclick = async () => {
 };
 
 $('download').onclick = async () => {
-  const items = [...document.querySelectorAll('input[type=checkbox]:checked')].map((box) => {
+  const items = [...document.querySelectorAll('#tracks input[type=checkbox][data-index]:checked')].map((box) => {
     const t = tracks[Number(box.dataset.index)];
     return { sourceUrl: t.sourceUrl, filename: t.artist ? `${t.artist} - ${t.title}` : t.title };
   });
