@@ -10,12 +10,12 @@
 <main>
   <header>
     <p class="eyebrow"><a href="/">← AI Music Downloader</a></p>
-    <h1>Convert M4A sang MP3</h1>
-    <p class="sub">Chọn file M4A và file lyric .txt cùng tên (ví dụ bai-hat.m4a + bai-hat.txt), lyric sẽ được gắn vào thuộc tính MP3 để JetAudio hiện lời. File .txt có mốc thời gian kiểu [00:12.34] sẽ gắn thêm lyric đồng bộ. Chọn một hoặc nhiều file M4A (cũng nhận AAC, MP4, WAV, OGG, FLAC), tool convert sang MP3 và giữ metadata + cover art nếu file gốc có. File chỉ xử lý tạm rồi trả về máy anh, không lưu trên server. Tối đa 60 MB mỗi file.</p>
+    <h1>Convert M4A sang MP3 / ghép lyric vào MP3</h1>
+    <p class="sub">Chọn file nhạc (M4A hoặc MP3 có sẵn) và file lyric .txt cùng tên (ví dụ bai-hat.m4a + bai-hat.txt), lyric sẽ được gắn vào thuộc tính MP3 để JetAudio hiện lời. File .txt có mốc thời gian kiểu [00:12.34] sẽ gắn thêm lyric đồng bộ. Chọn một hoặc nhiều file M4A (cũng nhận AAC, MP4, WAV, OGG, FLAC), tool convert sang MP3 và giữ metadata + cover art nếu file gốc có. File chỉ xử lý tạm rồi trả về máy anh, không lưu trên server. Tối đa 60 MB mỗi file.</p>
   </header>
   <section class="card">
     <label for="files">File nhạc</label>
-    <input id="files" type="file" accept=".m4a,.aac,.mp4,.wav,.ogg,.flac,audio/*" multiple>
+    <input id="files" type="file" accept=".m4a,.aac,.mp4,.wav,.ogg,.flac,.mp3,audio/*" multiple>
     <label for="lyrics">File lyric .txt (cùng tên với file nhạc)</label>
     <input id="lyrics" type="file" accept=".txt,.lrc,text/plain" multiple>
     <div class="row">

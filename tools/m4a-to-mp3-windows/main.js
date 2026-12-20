@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
-const EXTS = new Set(['.m4a', '.aac', '.mp4', '.wav', '.ogg', '.flac', '.opus', '.wma']);
+const EXTS = new Set(['.m4a', '.aac', '.mp4', '.wav', '.ogg', '.flac', '.opus', '.wma', '.mp3']);
 let win;
 
 function ffmpegPath() {
@@ -84,7 +84,9 @@ async function convertOne(job, bitrate, overwrite) {
     if (withCover) args.push('-map', '0:v:0?', '-c:v', 'copy', '-disposition:v:0', 'attached_pic');
     args.push('-map_metadata', '0');
     if (plain) args.push('-metadata', `lyrics=${plain}`);
-    args.push('-c:a', 'libmp3lame', '-b:a', `${bitrate}k`, '-id3v2_version', '3', tmp);
+    if (path.extname(src).toLowerCase() === '.mp3') args.push('-c:a', 'copy');
+    else args.push('-c:a', 'libmp3lame', '-b:a', `${bitrate}k`);
+    args.push('-id3v2_version', '3', tmp);
     const ok = await new Promise((resolve) => {
       const child = spawn(ffmpegPath(), args);
       child.on('error', () => resolve(false));

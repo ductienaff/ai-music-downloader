@@ -233,7 +233,9 @@ async function convertUploadToMp3(buffer, filename, bitrate, lyricsText = '') {
     const args = ['-y', '-i', input, '-map', '0:a:0', '-map', '0:v?', '-c:v', 'copy',
       '-disposition:v:0', 'attached_pic', '-map_metadata', '0'];
     if (plainLyrics) args.push('-metadata', `lyrics=${plainLyrics}`);
-    args.push('-codec:a', 'libmp3lame', '-b:a', `${bitrate}k`, '-id3v2_version', '3', output);
+    if (ext === 'mp3') args.push('-codec:a', 'copy'); // ghép lyric vào MP3 sẵn: giữ nguyên chất lượng
+    else args.push('-codec:a', 'libmp3lame', '-b:a', `${bitrate}k`);
+    args.push('-id3v2_version', '3', output);
     await new Promise((resolve, reject) => {
       const child = spawn(process.env.FFMPEG_PATH || ffmpegInstaller.path || 'ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
       let err = '';

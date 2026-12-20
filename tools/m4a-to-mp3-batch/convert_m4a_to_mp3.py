@@ -18,7 +18,7 @@ import sys
 import threading
 from pathlib import Path
 
-EXTS = {".m4a", ".aac", ".mp4", ".wav", ".ogg", ".flac", ".opus", ".wma"}
+EXTS = {".m4a", ".aac", ".mp4", ".wav", ".ogg", ".flac", ".opus", ".wma", ".mp3"}
 print_lock = threading.Lock()
 
 
@@ -85,7 +85,11 @@ def ffmpeg_cmd(ffmpeg: str, src: Path, tmp: Path, bitrate: int, with_cover: bool
     cmd += ["-map_metadata", "0"]
     if lyrics:
         cmd += ["-metadata", f"lyrics={lyrics}"]
-    cmd += ["-c:a", "libmp3lame", "-b:a", f"{bitrate}k",
+    if src.suffix.lower() == ".mp3":
+        cmd += ["-c:a", "copy"]
+    else:
+        cmd += ["-c:a", "libmp3lame", "-b:a", f"{bitrate}k"]
+    cmd += [
             "-id3v2_version", "3", str(tmp)]
     return cmd
 
